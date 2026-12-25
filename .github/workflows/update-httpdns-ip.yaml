@@ -1,0 +1,51 @@
+name: Update HTTPDNS IP list
+
+on:
+  schedule:
+    # 每天北京时间 06:30 执行 (UTC 22:30)
+    - cron: '30 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Extract IP-CIDR lines from HTTPDNS.Block.list
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 \
+            https://raw.githubusercontent.com/VirgilClyne/GetSomeFries/main/ruleset/HTTPDNS.Block.list \
+            -o /tmp/HTTPDNS.Block.list
+          grep -E '^IP-CIDR6?,' /tmp/HTTPDNS.Block.list | sort -u > /tmp/ips.txt
+          count=$(wc -l < /tmp/ips.txt)
+          echo "extracted $count entries"
+          # 上游异常/格式变化时保留旧文件，不提交空列表
+          if [ "$count" -lt 10 ]; then
+            echo "::error::only $count IP entries extracted, aborting"
+            exit 1
+          fi
+          mkdir -p block
+          {
+            echo '# HTTPDNS 硬编码 IP 入口（自动生成，勿手动编辑）'
+            echo '# 来源: VirgilClyne/GetSomeFries HTTPDNS.Block.list，仅抽取 IP-CIDR/IP-CIDR6 行'
+            echo '# 更新: .github/workflows/update-httpdns-ip.yml 每日自动同步'
+            cat /tmp/ips.txt
+          } > block/httpdns-ip-reject.txt
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- block/httpdns-ip-reject.txt; then
+            echo "no change"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add block/httpdns-ip-reject.txt
+          git commit -m 'chore: sync httpdns-ip-reject from GetSomeFries HTTPDNS.Block.list'
+          git push
