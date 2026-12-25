@@ -1,0 +1,3 @@
+# 手动维护：需要 REJECT-DROP 的 HTTPDNS IP（REJECT 会导致部分 App 疯狂重试）
+# 配置规则: RULE-SET,httpdns-ip-reject-drop,REJECT-DROP,no-resolve
+IP-CIDR,119.29.29.90/32
